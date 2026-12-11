@@ -1,16 +1,10 @@
 import { Platform } from 'react-native';
 
-import { auth } from '@/services/firebase';
-import { syncCapturedNotifications } from '@/services/notification-listener';
-
 const TASK_NAME = 'toppay-notification-upload';
-let BackgroundTask: typeof import('expo-background-task') | null = null;
 let TaskManager: typeof import('expo-task-manager') | null = null;
 
 if (Platform.OS === 'android') {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    BackgroundTask = require('expo-background-task');
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     TaskManager = require('expo-task-manager');
   } catch (error) {
@@ -19,22 +13,12 @@ if (Platform.OS === 'android') {
   }
 }
 
-if (BackgroundTask && TaskManager) {
-  TaskManager.defineTask(TASK_NAME, async () => {
-    try {
-      await auth.authStateReady();
-      const uid = auth.currentUser?.uid;
-      if (uid) await syncCapturedNotifications(uid);
-      return BackgroundTask.BackgroundTaskResult.Success;
-    } catch (error) {
-      console.warn('Background notification upload failed', error);
-      return BackgroundTask.BackgroundTaskResult.Failed;
-    }
-  });
-}
-
-export async function registerNotificationUploadTask(): Promise<void> {
-  if (!BackgroundTask || !TaskManager) return;
-  if (await TaskManager.isTaskRegisteredAsync(TASK_NAME)) return;
-  await BackgroundTask.registerTaskAsync(TASK_NAME, { minimumInterval: 15 });
+if (TaskManager) {
+  TaskManager.isTaskRegisteredAsync(TASK_NAME)
+    .then(async (registered) => {
+      if (registered) await TaskManager?.unregisterTaskAsync(TASK_NAME);
+    })
+    .catch((error) => {
+      console.warn('Failed to remove legacy notification upload task', error);
+    });
 }
