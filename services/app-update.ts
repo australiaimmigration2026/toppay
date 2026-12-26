@@ -69,6 +69,57 @@ function compareVersions(leftVersion: string, rightVersion: string) {
   return 0;
 }
 
+async function fetchLatestRelease(): Promise<GitHubRelease> {
+  const response = await fetch(latestReleaseUrl, {
+    headers: {
+      Accept: 'application/vnd.github+json',
+    },
+  });
+
+  if (response.ok) {
+    return await response.json() as GitHubRelease;
+  }
+
+  console.warn(`GitHub Releases API returned HTTP ${response.status}; using the public releases feed.`);
+  const feedResponse = await fetch(`${releaseRepoUrl}/releases.atom`);
+  if (!feedResponse.ok) {
+    throw new Error(`GitHub releases feed returned HTTP ${feedResponse.status}.`);
+  }
+
+  const feed = await feedResponse.text();
+  const entry = feed.match(/<entry\b[^>]*>([\s\S]*?)<\/entry>/i)?.[1];
+  const feedTag = entry?.match(/<title>([\s\S]*?)<\/title>/i)?.[1]?.trim();
+  const latestVersion = normalizeVersion(feedTag);
+  if (!entry || !feedTag || !latestVersion) {
+    throw new Error('GitHub releases feed did not contain a valid latest release.');
+  }
+
+  const tagName = feedTag.startsWith('v') || feedTag.startsWith('V') ? feedTag : `v${latestVersion}`;
+  const releaseUrl = `${releaseRepoUrl}/releases/tag/${encodeURIComponent(tagName)}`;
+  const assetsResponse = await fetch(`${releaseRepoUrl}/releases/expanded_assets/${encodeURIComponent(tagName)}`);
+  let apkAsset: GitHubReleaseAsset | undefined;
+
+  if (assetsResponse.ok) {
+    const assetsHtml = await assetsResponse.text();
+    const apkHref = assetsHtml.match(/href=["']([^"']+\.apk(?:\?[^"']*)?)["']/i)?.[1];
+    if (apkHref) {
+      apkAsset = {
+        name: apkHref.split('/').pop()?.split('?')[0],
+        browser_download_url: new URL(apkHref, 'https://github.com').toString(),
+      };
+    }
+  } else {
+    console.warn(`GitHub release asset page returned HTTP ${assetsResponse.status}.`);
+  }
+
+  return {
+    assets: apkAsset ? [apkAsset] : [],
+    html_url: releaseUrl,
+    name: feedTag,
+    tag_name: tagName,
+  };
+}
+
 export async function checkForAppUpdate(uid: string): Promise<AppUpdate | null> {
   if (Platform.OS !== 'android' || !uid) {
     return null;
@@ -80,17 +131,7 @@ export async function checkForAppUpdate(uid: string): Promise<AppUpdate | null> 
   }
 
   const currentVersion = getCurrentVersion();
-  const response = await fetch(latestReleaseUrl, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-    },
-  });
-
-  if (!response.ok) {
-    return null;
-  }
-
-  const release = await response.json() as GitHubRelease;
+  const release = await fetchLatestRelease();
   const latestVersion = normalizeVersion(release.tag_name || release.name);
 
   if (!latestVersion || compareVersions(currentVersion, latestVersion) >= 0) {

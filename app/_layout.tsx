@@ -40,8 +40,8 @@ export default React.memo(function RootLayout() {
           <View style={styles.appShell}>
             <NotificationAccessGate>
               <RootNavigator />
-              <AuthenticatedUpdatePrompt />
             </NotificationAccessGate>
+            <AuthenticatedUpdatePrompt />
             <NotificationSync />
           </View>
         </View>
