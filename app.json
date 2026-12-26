@@ -2,7 +2,7 @@
   "expo": {
     "name": "Toppay",
     "slug": "toppay-official",
-    "version": "1.6.0",
+    "version": "1.6.1",
     "orientation": "portrait",
     "icon": "./logo.png",
     "scheme": "toppay",
@@ -18,7 +18,7 @@
     "android": {
       "package": "com.toppay.app",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 17,
+      "versionCode": 18,
       "permissions": [
         "READ_CONTACTS",
         "REQUEST_INSTALL_PACKAGES"
